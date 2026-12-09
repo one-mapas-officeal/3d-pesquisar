@@ -115,6 +115,10 @@ $('hist').onclick=e=>{
 $('clr').onclick=()=>{delete localStorage[KEY];renderHist()};
 $('f').onsubmit=e=>{e.preventDefault();search()};
 
+const card=x=>{
+  const pay=x.paid?'<span class="tag paid">produto pago</span>':'<span class="tag free">grátis</span>';
+  return `<a class="card" href="${esc(x.url)}" target="_blank" rel="noopener"><img loading="lazy" src="${esc(x.img)}" alt=""><div><b>${esc(x.name)}</b><small>${esc(x.site)} · ${esc(x.author)}</small><br>${pay}</div></a>`;
+};
 async function search(){
   const v=val();if(!v.q)return;
   save(v);
@@ -133,11 +137,26 @@ async function search(){
     if(!r.ok)throw 0;
     const d=await r.json();
     m.textContent=d.items.length?(d.failed?'Um dos sites não respondeu agora.':''):'Nada encontrado. Tente os outros sites abaixo.';
-    g.innerHTML=d.items.map(x=>{
-      const pay=x.paid?'<span class="tag paid">produto pago</span>':'<span class="tag free">grátis</span>';
-      return `<a class="card" href="${esc(x.url)}" target="_blank" rel="noopener"><img loading="lazy" src="${esc(x.img)}" alt=""><div><b>${esc(x.name)}</b><small>${esc(x.site)} · ${esc(x.author)}</small><br>${pay}</div></a>`;
-    }).join('');
-  }catch{m.textContent='A busca direta só funciona no site hospedado com o servidor. Use os links abaixo.'}
+    g.innerHTML=d.items.map(card).join('');
+  }catch{
+    // Sem servidor (ex.: GitHub Pages): o navegador consulta o Sketchfab direto; o Printables não permite, fica só como link.
+    try{
+      const p=new URLSearchParams({type:'models',q:kw,count:24});
+      if(v.ord)p.set('sort_by',v.ord);
+      if(v.anim)p.set('animated','true');
+      const l=(await(await fetch('https://api.sketchfab.com/v3/search?'+p)).json()).results||[];
+      let a=await Promise.all(l.map(async x=>{
+        let paid=false;
+        try{paid=!!(await(await fetch('https://api.sketchfab.com/v3/models/'+x.uid)).json()).price}catch{}
+        const img=(x.thumbnails?.images||[]).sort((a,b)=>a.width-b.width).find(i=>i.width>=200)?.url||'';
+        return{site:'Sketchfab',name:x.name,url:x.viewerUrl,img,author:x.user?.displayName||'',paid};
+      }));
+      if(v.preco==='free')a=a.filter(x=>!x.paid);
+      if(v.preco==='paid')a=a.filter(x=>x.paid);
+      m.textContent=a.length?'':'Nada encontrado. Tente os outros sites abaixo.';
+      g.innerHTML=a.map(card).join('');
+    }catch{m.textContent='Não foi possível buscar agora. Use os links abaixo.'}
+  }
 }
 renderHist();
 </script>
