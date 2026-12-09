@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Buscador de Modelos 3D</title>
+<style>
+:root{--bg:#f5f6fa;--card:#fff;--tx:#1b1f2a;--mut:#667;--pri:#4f46e5;--ok:#15803d;--pay:#b45309;--bd:#dde0ea}
+@media(prefers-color-scheme:dark){:root{--bg:#12141b;--card:#1c1f2a;--tx:#eceef5;--mut:#9aa0b5;--bd:#2d3142;--pri:#818cf8;--ok:#4ade80;--pay:#fbbf24}}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.4 system-ui,sans-serif;background:var(--bg);color:var(--tx)}
+main{max-width:960px;margin:0 auto;padding:16px}
+h1{font-size:1.4rem;margin:0 0 4px}h2{font-size:1.1rem;margin:24px 0 8px}
+p.sub{color:var(--mut);margin:0 0 16px}
+form,.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:10px}
+label{display:block;font-size:.8rem;color:var(--mut);margin-bottom:3px}
+input,select,button{width:100%;font:inherit;padding:11px;border-radius:8px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);min-height:44px}
+button{background:var(--pri);color:#fff;border:0;font-weight:600;cursor:pointer}
+button.alt{background:transparent;color:var(--pri);border:1px solid var(--pri)}
+.q{display:flex;gap:8px}.q button{width:auto;padding:0 20px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
+.card{padding:0;overflow:hidden;text-decoration:none;color:inherit;display:block}
+.card img{width:100%;aspect-ratio:4/3;object-fit:cover;background:var(--bd);display:block}
+.card div{padding:10px}.card b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card small{color:var(--mut)}
+.site{padding:12px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.tag{font-size:.72rem;font-weight:700;padding:2px 8px;border-radius:99px;border:1px solid currentColor;white-space:nowrap}
+.free{color:var(--ok)}.paid{color:var(--pay)}.mix{color:var(--mut)}
+.hist{display:flex;flex-wrap:wrap;gap:8px}.hist button{width:auto;min-height:36px;padding:6px 12px;background:var(--card);color:var(--tx);border:1px solid var(--bd);font-weight:400}
+#msg{color:var(--mut);margin:8px 0}
+footer{color:var(--mut);font-size:.8rem;margin:24px 0}
+</style>
+</head>
+<body>
+<main>
+<h1>🔎 Buscador de Modelos 3D</h1>
+<p class="sub">Digite o que procura, escolha os filtros e veja onde achar. Nada é salvo além dos filtros e buscas dos últimos 7 dias.</p>
+
+<form id="f">
+  <div class="q">
+    <input id="q" type="search" placeholder="Ex.: dragão, engrenagem, cadeira…" required aria-label="O que você procura">
+    <button>Pesquisar</button>
+  </div>
+  <div class="row">
+    <div><label for="preco">Preço</label>
+      <select id="preco"><option value="">Grátis e pagos</option><option value="free">Só grátis</option><option value="paid">Só pagos</option></select></div>
+    <div><label for="uso">Uso</label>
+      <select id="uso"><option value="">Qualquer</option><option value="print">Impressão 3D</option><option value="digital">Jogos / animação / render</option></select></div>
+    <div><label for="fmt">Formato</label>
+      <select id="fmt"><option value="">Qualquer</option><option>STL</option><option>OBJ</option><option>FBX</option><option>GLB</option><option>BLEND</option><option>STEP</option></select></div>
+    <div><label for="ord">Ordenar</label>
+      <select id="ord"><option value="">Relevância</option><option value="-likeCount">Mais curtidos</option><option value="-viewCount">Mais vistos</option><option value="-publishedAt">Mais recentes</option></select></div>
+    <div><label for="anim">Animado</label>
+      <select id="anim"><option value="">Tanto faz</option><option value="true">Só animados</option></select></div>
+  </div>
+</form>
+
+<div id="hw" hidden><h2>Pesquisas recentes (7 dias)</h2><div class="hist" id="hist"></div>
+<p><button class="alt" id="clr" style="width:auto;min-height:36px;padding:4px 14px">Limpar histórico</button></p></div>
+
+<div id="res" hidden>
+  <h2>Resultados ao vivo (Sketchfab)</h2>
+  <div id="msg"></div>
+  <div class="grid" id="grid"></div>
+  <h2>Pesquisar nos outros sites</h2>
+  <div class="grid" id="sites" style="grid-template-columns:repeat(auto-fill,minmax(260px,1fr))"></div>
+</div>
+
+<footer>Os outros sites abrem em nova aba já com a sua busca (eles não permitem leitura direta). Sites marcados “misto” têm modelos grátis e pagos: confira o preço na página. Produtos pagos são mostrados como <b>produto pago</b>.</footer>
+</main>
+
+<script>
+const $=id=>document.getElementById(id);
+const KEY='buscas3d', DAYS=7*864e5;
+const E=encodeURIComponent;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// Sites: u(q,p) -> url; t = grátis/pago/misto
+const SITES=[
+ {n:'Thingiverse',t:'free',print:1,u:q=>`https://www.thingiverse.com/search?q=${E(q)}&type=things`},
+ {n:'Printables',t:'free',print:1,u:q=>`https://www.printables.com/search/models?q=${E(q)}`},
+ {n:'MyMiniFactory',t:'mix',print:1,u:q=>`https://www.myminifactory.com/search/?query=${E(q)}`},
+ {n:'Cults3D',t:'mix',print:1,u:q=>`https://cults3d.com/en/search?q=${E(q)}`},
+ {n:'Thangs',t:'mix',print:1,u:q=>`https://thangs.com/search/${E(q)}?scope=all`},
+ {n:'Yeggi (agregador)',t:'mix',print:1,u:q=>`https://www.yeggi.com/q/${E(q)}/`},
+ {n:'GrabCAD',t:'free',print:1,u:q=>`https://grabcad.com/library?query=${E(q)}`},
+ {n:'Sketchfab',t:'mix',u:q=>`https://sketchfab.com/search?q=${E(q)}&type=models`},
+ {n:'CGTrader',t:'mix',u:(q,p)=>p==='free'?`https://www.cgtrader.com/free-3d-models?keywords=${E(q)}`:`https://www.cgtrader.com/3d-models?keywords=${E(q)}`},
+ {n:'TurboSquid',t:'mix',u:(q,p)=>`https://www.turbosquid.com/Search/3D-Models${p==='free'?'/free':''}?keyword=${E(q)}`},
+];
+
+const val=()=>({q:$('q').value.trim(),preco:$('preco').value,uso:$('uso').value,fmt:$('fmt').value,ord:$('ord').value,anim:$('anim').value});
+const load=()=>{try{return JSON.parse(localStorage[KEY]||'[]').filter(h=>Date.now()-h.at<DAYS)}catch{return[]}};
+const label=h=>[h.q,h.preco==='free'?'grátis':h.preco==='paid'?'pago':'',h.fmt,h.uso==='print'?'impressão':h.uso==='digital'?'digital':''].filter(Boolean).join(' · ');
+
+function save(h){
+  const l=load().filter(x=>label(x)!==label(h));
+  l.unshift({...h,at:Date.now()});
+  localStorage[KEY]=JSON.stringify(l.slice(0,20));
+  renderHist();
+}
+function renderHist(){
+  const l=load();localStorage[KEY]=JSON.stringify(l);
+  $('hw').hidden=!l.length;
+  $('hist').innerHTML=l.map((h,i)=>`<button data-i="${i}">${esc(label(h))}</button>`).join('');
+}
+$('hist').onclick=e=>{
+  const b=e.target.closest('button');if(!b)return;
+  const h=load()[b.dataset.i];
+  for(const k of['q','preco','uso','fmt','ord','anim'])$(k).value=h[k]||'';
+  search();
+};
+$('clr').onclick=()=>{delete localStorage[KEY];renderHist()};
+$('f').onsubmit=e=>{e.preventDefault();search()};
+
+async function search(){
+  const v=val();if(!v.q)return;
+  save(v);
+  $('res').hidden=false;
+  // O formato entra como palavra-chave extra nos sites externos
+  const kw=[v.q,v.fmt].filter(Boolean).join(' ');
+  $('sites').innerHTML=SITES.filter(s=>!(v.uso==='digital'&&s.print)&&!(v.uso==='print'&&s.n==='TurboSquid')).map(s=>{
+    const tag=s.t==='free'?'<span class="tag free">grátis</span>':'<span class="tag mix">grátis + pago</span>';
+    const skip=v.preco==='paid'&&s.t==='free';
+    return skip?'':`<a class="card site" href="${s.u(kw,v.preco)}" target="_blank" rel="noopener"><b>${s.n}</b>${tag}</a>`;
+  }).join('');
+
+  const g=$('grid'),m=$('msg');g.innerHTML='';m.textContent='Buscando…';
+  const p=new URLSearchParams({type:'models',q:kw,count:24});
+  if(v.ord)p.set('sort_by',v.ord);
+  if(v.anim)p.set('animated','true');
+  if(v.preco==='free')p.set('downloadable','true');
+  try{
+    const r=await fetch('https://api.sketchfab.com/v3/search?'+p);
+    if(!r.ok)throw 0;
+    let a=(await r.json()).results||[];
+    // Sketchfab marca itens da loja com "price"
+    if(v.preco==='paid')a=a.filter(x=>x.price);
+    if(v.preco==='free')a=a.filter(x=>!x.price);
+    m.textContent=a.length?'':'Nada encontrado aqui. Tente os outros sites abaixo.';
+    g.innerHTML=a.map(x=>{
+      const img=(x.thumbnails?.images||[]).sort((a,b)=>a.width-b.width).find(i=>i.width>=200)?.url||'';
+      const pay=x.price?'<span class="tag paid">produto pago</span>':'<span class="tag free">grátis</span>';
+      return `<a class="card" href="${esc(x.viewerUrl)}" target="_blank" rel="noopener"><img loading="lazy" src="${esc(img)}" alt=""><div><b>${esc(x.name)}</b><small>${esc(x.user?.displayName||'')}</small> ${pay}</div></a>`;
+    }).join('');
+  }catch{m.textContent='Não foi possível carregar o Sketchfab agora. Use os links abaixo.'}
+}
+renderHist();
+</script>
+</body>
+</html>
