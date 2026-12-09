@@ -61,14 +61,14 @@ footer{color:var(--mut);font-size:.8rem;margin:24px 0}
 <p><button class="alt" id="clr" style="width:auto;min-height:36px;padding:4px 14px">Limpar histórico</button></p></div>
 
 <div id="res" hidden>
-  <h2>Resultados ao vivo (Sketchfab)</h2>
+  <h2>Resultados</h2>
   <div id="msg"></div>
   <div class="grid" id="grid"></div>
-  <h2>Pesquisar nos outros sites</h2>
+  <h2>Ver também em outros sites</h2>
   <div class="grid" id="sites" style="grid-template-columns:repeat(auto-fill,minmax(260px,1fr))"></div>
 </div>
 
-<footer>Os outros sites abrem em nova aba já com a sua busca (eles não permitem leitura direta). Sites marcados “misto” têm modelos grátis e pagos: confira o preço na página. Produtos pagos são mostrados como <b>produto pago</b>.</footer>
+<footer>Os outros sites abrem em nova aba já com a sua busca (eles não permitem leitura direta). Produtos pagos são mostrados como <b>produto pago</b>, quando é preciso pagar para obter o modelo.</footer>
 </main>
 
 <script>
@@ -128,24 +128,16 @@ async function search(){
   }).join('');
 
   const g=$('grid'),m=$('msg');g.innerHTML='';m.textContent='Buscando…';
-  const p=new URLSearchParams({type:'models',q:kw,count:24});
-  if(v.ord)p.set('sort_by',v.ord);
-  if(v.anim)p.set('animated','true');
-  if(v.preco==='free')p.set('downloadable','true');
   try{
-    const r=await fetch('https://api.sketchfab.com/v3/search?'+p);
+    const r=await fetch('/api/search?'+new URLSearchParams(v));
     if(!r.ok)throw 0;
-    let a=(await r.json()).results||[];
-    // Sketchfab marca itens da loja com "price"
-    if(v.preco==='paid')a=a.filter(x=>x.price);
-    if(v.preco==='free')a=a.filter(x=>!x.price);
-    m.textContent=a.length?'':'Nada encontrado aqui. Tente os outros sites abaixo.';
-    g.innerHTML=a.map(x=>{
-      const img=(x.thumbnails?.images||[]).sort((a,b)=>a.width-b.width).find(i=>i.width>=200)?.url||'';
-      const pay=x.price?'<span class="tag paid">produto pago</span>':'<span class="tag free">grátis</span>';
-      return `<a class="card" href="${esc(x.viewerUrl)}" target="_blank" rel="noopener"><img loading="lazy" src="${esc(img)}" alt=""><div><b>${esc(x.name)}</b><small>${esc(x.user?.displayName||'')}</small> ${pay}</div></a>`;
+    const d=await r.json();
+    m.textContent=d.items.length?(d.failed?'Um dos sites não respondeu agora.':''):'Nada encontrado. Tente os outros sites abaixo.';
+    g.innerHTML=d.items.map(x=>{
+      const pay=x.paid?'<span class="tag paid">produto pago</span>':'<span class="tag free">grátis</span>';
+      return `<a class="card" href="${esc(x.url)}" target="_blank" rel="noopener"><img loading="lazy" src="${esc(x.img)}" alt=""><div><b>${esc(x.name)}</b><small>${esc(x.site)} · ${esc(x.author)}</small><br>${pay}</div></a>`;
     }).join('');
-  }catch{m.textContent='Não foi possível carregar o Sketchfab agora. Use os links abaixo.'}
+  }catch{m.textContent='A busca direta só funciona no site hospedado com o servidor. Use os links abaixo.'}
 }
 renderHist();
 </script>
